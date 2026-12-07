@@ -22,6 +22,11 @@ function parse(txt){const out=[];let timed=false;const om=txt.match(/^\[offset:\
   txt.split(/\r?\n/).forEach(l=>{const tags=[...l.matchAll(/\[(\d+):(\d+)(?:[.:](\d+))?\]/g)];const text=l.replace(/\[[^\]]*\]/g,'').trim();
     if(tags.length){timed=true;tags.forEach(t=>out.push({t:Math.max(0,+t[1]*60+ +t[2]+(t[3]?+('0.'+t[3]):0)-off),text}))}else if(text&&!/^\[/.test(l))out.push({t:null,text})});
   if(timed)return{timed,lines:out.filter(x=>x.t!=null).sort((a,b)=>a.t-b.t)};return{timed,lines:out}}
+// Current line index and its 0-1 progress at time t. Lines left unstamped by
+// an unfinished tap-sync have t=null; skip them (null<=t is true in JS, which
+// used to jump the highlight to the last line) and end a line at the next stamp.
+function lineAt(ls,t,d){let i=-1;for(let k=0;k<ls.length;k++)if(ls[k].t!=null&&ls[k].t<=t)i=k;if(i<0)return[-1,0];
+  const next=ls.slice(i+1).find(l=>l.t!=null),end=next?next.t:(d||ls[i].t+4);return[i,Math.min(1,Math.max(0,(t-ls[i].t)/Math.max(.3,end-ls[i].t)))]}
 function setLyrics(txt){const p=parse(txt);lines=p.lines;cur=-1;render();if(!p.timed&&lines.length)startSync();else stopSync()}
 function setLines(arr){lines=arr;cur=-1;stopSync();render()}
 function render(){const L=$('lyrics');L.innerHTML='';
@@ -31,8 +36,7 @@ function render(){const L=$('lyrics');L.innerHTML='';
 function scrollTo(i){const L=$('lyrics'),el=L.children[i];if(!el)return;L.style.transform=`translateY(${-(el.offsetTop+el.offsetHeight/2)}px)`}
 function tick(){const t=audio.currentTime,d=audio.duration||0;
   $('cur').textContent=fmt(t);$('dur').textContent=fmt(d);if(!seeking&&d)$('seek').value=t/d*1000;
-  if(syncMode){highlight(syncIdx-1,0)}else if(lines.length&&lines[0].t!=null){let i=-1;for(let k=0;k<lines.length;k++)if(lines[k].t<=t)i=k;
-    let p=0;if(i>=0){const end=lines[i+1]?lines[i+1].t:(d||lines[i].t+4);p=Math.min(1,(t-lines[i].t)/Math.max(.3,end-lines[i].t))}highlight(i,p)}
+  if(syncMode){highlight(syncIdx-1,0)}else if(lines.length&&lines[0].t!=null){const [i,p]=lineAt(lines,t,d);highlight(i,p)}
   if(analyser){const a=new Uint8Array(analyser.fftSize);analyser.getByteTimeDomainData(a);let s=0;for(const v of a)s+=((v-128)/128)**2;$('meter').style.width=Math.min(100,Math.sqrt(s/a.length)*400)+'%'}
   requestAnimationFrame(tick)}
 function highlight(i,p){const L=$('lyrics');if(i!==cur){[...L.children].forEach((c,k)=>{c.classList.toggle('cur',k===i);c.classList.toggle('near',Math.abs(k-i)===1)});cur=i;scrollTo(Math.max(0,i))}
@@ -58,14 +62,22 @@ $('vol').oninput=e=>audio.volume=+e.target.value;audio.volume=.9;
 const applyRate=()=>{audio.playbackRate=+$('rate').value;audio.preservesPitch=audio.mozPreservesPitch=audio.webkitPreservesPitch=$('keepPitch').checked};
 $('rate').onchange=applyRate;$('keepPitch').onchange=applyRate;audio.onloadedmetadata=applyRate;
 // loading
-function loadFile(f){if(!f)return;if(f.type.startsWith('audio/')||/\.(mp3|wav|ogg|m4a|flac|aac|opus)$/i.test(f.name)){loadAudio(URL.createObjectURL(f),f.name);window.LLauto&&window.LLauto(f)}
-  else if(/\.(lrc|txt)$/i.test(f.name)||f.type.startsWith('text/'))f.text().then(t=>setLyrics(t));
+const isLyricsFile=f=>/\.(lrc|txt)$/i.test(f.name)||f.type.startsWith('text/');
+function loadFile(f,auto=true){if(!f)return;if(f.type.startsWith('audio/')||/\.(mp3|wav|ogg|m4a|flac|aac|opus)$/i.test(f.name)){loadAudio(URL.createObjectURL(f),f.name);if(auto)window.LLauto&&window.LLauto(f);else window.LLcancel&&window.LLcancel(f)}
+  else if(isLyricsFile(f))f.text().then(t=>setLyrics(t));
   else (window.toast||console.warn)('Unsupported file: '+f.name+' — drop audio or .lrc/.txt lyrics')}
+// The file inputs are hidden inside chip labels, which are not focusable by
+// default; the labels get tabindex/role in the HTML and open the picker here.
+document.querySelectorAll('label.picker').forEach(l=>l.addEventListener('keydown',e=>{if(e.code==='Enter'||e.code==='Space'){e.preventDefault();e.stopPropagation();l.querySelector('input').click()}}));
 $('audioFile').onchange=e=>loadFile(e.target.files[0]);$('lrcFile').onchange=e=>loadFile(e.target.files[0]);
 $('demoBtn').onclick=()=>{loadAudio(window.DEMO_AUDIO,'Limelight Demo — generated beat · 0:29');setLyrics(DEMO_LRC)};
 addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('drag')});
 addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('drag')});
-addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('drag');[...e.dataTransfer.files].forEach(loadFile)});
+// When a song and its .lrc are dropped together, use the dropped lyrics:
+// load the audio first (it clears the stage) without the automatic lookup,
+// which would otherwise replace them with LRCLIB/Whisper results.
+addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('drag');const fs=[...e.dataTransfer.files],own=fs.some(isLyricsFile);
+  fs.sort((a,b)=>isLyricsFile(a)-isLyricsFile(b)).forEach(f=>loadFile(f,!own))});
 $('lyricsBtn').onclick=()=>$('dlg').showModal();$('applyLyrics').onclick=()=>setLyrics($('lyricsText').value);
 // tap sync
 function startSync(){syncMode=true;syncIdx=0;lines.forEach(l=>l.t=null);$('syncBar').hidden=false;updSync();render()}
@@ -96,6 +108,11 @@ $('recBtn').onclick=()=>{ensureCtx();ctx.resume();if(recorder&&recorder.state===
   recorder.start(250);$('recBtn').textContent='■ Stop';$('recBtn').classList.add('on');if(audio.paused)play()};
 // keys
 addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||e.target.matches('textarea,input[type=text],select')||$('dlg').open)return;
+  // Space/Enter on a control reached with the keyboard (Tab) must activate it
+  // (e.g. Record, Vocal removal) instead of toggling playback. :focus-visible
+  // excludes controls that merely kept focus after a mouse click, so Space
+  // still means play/pause there; Enter keeps tapping while tap-sync is on.
+  if((e.code==='Space'||(e.code==='Enter'&&!syncMode))&&e.target.matches('button:focus-visible,a[href]:focus-visible,summary:focus-visible,input[type=checkbox]:focus-visible'))return;
   if(e.code==='Space'){e.preventDefault();if(syncMode&&!audio.paused&&e.shiftKey)tap();else audio.paused?play():audio.pause()}
   else if(e.code==='Enter'||e.key==='t'){e.preventDefault();tap()}
   else if(e.code==='ArrowRight'){if(audio.duration)audio.currentTime=Math.min(audio.duration,audio.currentTime+5)}else if(e.code==='ArrowLeft')audio.currentTime=Math.max(0,audio.currentTime-5);

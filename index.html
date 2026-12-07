@@ -6,9 +6,9 @@
   <div class="now"><span id="trackName">No track loaded</span></div>
   <div class="topbtns">
     <button id="demoBtn" class="chip">Demo</button>
-    <label class="chip hot">Drop or pick a song<input type="file" id="audioFile" accept="audio/*" hidden></label>
+    <label class="chip hot picker" tabindex="0" role="button">Drop or pick a song<input type="file" id="audioFile" accept="audio/*" hidden></label>
         <details class="adv"><summary class="chip">Advanced</summary><div class="advmenu">
-      <label class="chip">Load .lrc<input type="file" id="lrcFile" accept=".lrc,.txt,text/plain" hidden></label>
+      <label class="chip picker" tabindex="0" role="button">Load .lrc<input type="file" id="lrcFile" accept=".lrc,.txt,text/plain" hidden></label>
       <button id="lyricsBtn" class="chip">Paste lyrics</button>
       <button id="retranscribe" class="chip">Re-transcribe (Whisper)</button>
       <button id="exportLrc" class="chip">Export .lrc</button>
