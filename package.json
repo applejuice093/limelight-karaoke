@@ -3,7 +3,7 @@
   "private": true,
   "description": "Drop-a-song karaoke that runs entirely in the browser",
   "scripts": {
-    "test": "node --test tests/*.test.mjs",
+    "test": "node --test",
     "start": "python3 -m http.server 8000"
   },
   "engines": {
