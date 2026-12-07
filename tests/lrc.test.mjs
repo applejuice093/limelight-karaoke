@@ -6,8 +6,8 @@ import { readFileSync } from 'node:fs';
 
 const src = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const slice = (from, to) => src.slice(src.indexOf(from), src.indexOf(to));
-const { parse, fmt, lrcTime } = new Function(
-  slice('const fmt=', 'function setLyrics') + 'return {parse,fmt,lrcTime};')();
+const { parse, fmt, lrcTime, lineAt } = new Function(
+  slice('const fmt=', 'function setLyrics') + 'return {parse,fmt,lrcTime,lineAt};')();
 
 test('timed LRC is sorted and metadata tags are dropped', () => {
   const p = parse('[ti:Song]\n[00:05.00]second\n[00:01.50]first');
@@ -52,4 +52,21 @@ test('fmt shows 0:00 for an unknown (Infinity) duration', () => {
 test('accepts [mm:ss:xx] and [mm:ss] stamps as well as [mm:ss.xx]', () => {
   const p = parse('[00:01:50]colon\n[00:03]bare\n[00:02.25]dot');
   assert.deepEqual(p.lines.map((l) => [l.t, l.text]), [[1.5, 'colon'], [2.25, 'dot'], [3, 'bare']]);
+});
+
+test('lineAt finds the current line and its progress', () => {
+  const ls = [{ t: 0 }, { t: 2 }, { t: 4 }];
+  assert.deepEqual(lineAt(ls, 1, 10), [0, 0.5]);
+  assert.deepEqual(lineAt(ls, 5, 6), [2, 0.5]);
+});
+
+test('lineAt ignores lines left unstamped by an unfinished tap-sync', () => {
+  const ls = [{ t: 0 }, { t: 2 }, { t: null }, { t: null }];
+  const [i, p] = lineAt(ls, 3, 10);
+  assert.equal(i, 1);
+  assert.ok(p > 0 && p < 1);
+});
+
+test('lineAt returns -1 before the first stamp', () => {
+  assert.deepEqual(lineAt([{ t: 5 }], 1, 10), [-1, 0]);
 });

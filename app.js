@@ -22,6 +22,11 @@ function parse(txt){const out=[];let timed=false;const om=txt.match(/^\[offset:\
   txt.split(/\r?\n/).forEach(l=>{const tags=[...l.matchAll(/\[(\d+):(\d+)(?:[.:](\d+))?\]/g)];const text=l.replace(/\[[^\]]*\]/g,'').trim();
     if(tags.length){timed=true;tags.forEach(t=>out.push({t:Math.max(0,+t[1]*60+ +t[2]+(t[3]?+('0.'+t[3]):0)-off),text}))}else if(text&&!/^\[/.test(l))out.push({t:null,text})});
   if(timed)return{timed,lines:out.filter(x=>x.t!=null).sort((a,b)=>a.t-b.t)};return{timed,lines:out}}
+// Current line index and its 0-1 progress at time t. Lines left unstamped by
+// an unfinished tap-sync have t=null; skip them (null<=t is true in JS, which
+// used to jump the highlight to the last line) and end a line at the next stamp.
+function lineAt(ls,t,d){let i=-1;for(let k=0;k<ls.length;k++)if(ls[k].t!=null&&ls[k].t<=t)i=k;if(i<0)return[-1,0];
+  const next=ls.slice(i+1).find(l=>l.t!=null),end=next?next.t:(d||ls[i].t+4);return[i,Math.min(1,Math.max(0,(t-ls[i].t)/Math.max(.3,end-ls[i].t)))]}
 function setLyrics(txt){const p=parse(txt);lines=p.lines;cur=-1;render();if(!p.timed&&lines.length)startSync();else stopSync()}
 function setLines(arr){lines=arr;cur=-1;stopSync();render()}
 function render(){const L=$('lyrics');L.innerHTML='';
@@ -31,8 +36,7 @@ function render(){const L=$('lyrics');L.innerHTML='';
 function scrollTo(i){const L=$('lyrics'),el=L.children[i];if(!el)return;L.style.transform=`translateY(${-(el.offsetTop+el.offsetHeight/2)}px)`}
 function tick(){const t=audio.currentTime,d=audio.duration||0;
   $('cur').textContent=fmt(t);$('dur').textContent=fmt(d);if(!seeking&&d)$('seek').value=t/d*1000;
-  if(syncMode){highlight(syncIdx-1,0)}else if(lines.length&&lines[0].t!=null){let i=-1;for(let k=0;k<lines.length;k++)if(lines[k].t<=t)i=k;
-    let p=0;if(i>=0){const end=lines[i+1]?lines[i+1].t:(d||lines[i].t+4);p=Math.min(1,(t-lines[i].t)/Math.max(.3,end-lines[i].t))}highlight(i,p)}
+  if(syncMode){highlight(syncIdx-1,0)}else if(lines.length&&lines[0].t!=null){const [i,p]=lineAt(lines,t,d);highlight(i,p)}
   if(analyser){const a=new Uint8Array(analyser.fftSize);analyser.getByteTimeDomainData(a);let s=0;for(const v of a)s+=((v-128)/128)**2;$('meter').style.width=Math.min(100,Math.sqrt(s/a.length)*400)+'%'}
   requestAnimationFrame(tick)}
 function highlight(i,p){const L=$('lyrics');if(i!==cur){[...L.children].forEach((c,k)=>{c.classList.toggle('cur',k===i);c.classList.toggle('near',Math.abs(k-i)===1)});cur=i;scrollTo(Math.max(0,i))}
