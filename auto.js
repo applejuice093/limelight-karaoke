@@ -46,16 +46,22 @@ let worker,jobId=0,pending=null;function whisper(pcm,model){return new Promise((
   worker.postMessage({audio:pcm,model,id})})}
 let current=null;
 async function auto(f,force=false){current=f;const key=await fileKey(f);const meta=guessMeta(f,await id3(f));
+  // Another song may be dropped while this one is still being processed; from
+  // then on this run must not touch the stage (lyrics, title, status, toasts).
+  const stale=()=>current!==f;if(stale())return;
   $('trackName').textContent=meta.artist?`${meta.artist} — ${meta.title}`:meta.title;
-  const go=()=>{status(null);if(current===f){LL.play();setTimeout(()=>LL.enableMic(),600)}};
-  if(!force){const c=await cacheGet(key);if(c){apply(c);toast('Loaded lyrics from cache');return go()}}
-  status('Preparing audio','Decoding and isolating the vocal band');let prep;try{prep=await prepAudio(f)}catch(e){status(null);toast('Could not decode audio: '+e.message);return}
+  const go=()=>{status(null);LL.play();setTimeout(()=>LL.enableMic(),600)};
+  if(!force){const c=await cacheGet(key);if(stale())return;if(c){apply(c);toast('Loaded lyrics from cache');return go()}}
+  status('Preparing audio','Decoding and isolating the vocal band');let prep;try{prep=await prepAudio(f)}catch(e){if(stale())return;status(null);toast('Could not decode audio: '+e.message);return}
+  if(stale())return;
   if(!force&&$('useLrclib').checked){status('Looking up lyrics','Searching LRCLIB for “'+meta.title+'”');const hit=await lrclib(meta,prep.duration);
-    if(hit){const c={kind:'lrc',lrc:hit.syncedLyrics,src:`LRCLIB · ${hit.artistName} — ${hit.trackName}`};await cachePut(key,c);apply(c);toast('Synced lyrics found on LRCLIB');return go()}}
+    if(hit){const c={kind:'lrc',lrc:hit.syncedLyrics,src:`LRCLIB · ${hit.artistName} — ${hit.trackName}`};await cachePut(key,c);if(stale())return;apply(c);toast('Synced lyrics found on LRCLIB');return go()}
+    if(stale())return}
   try{const chunks=await whisper(prep.pcm,$('model').value);const lines=buildLines(chunks);
+    if(stale())return;
     if(!lines.length){status(null);toast('No vocals detected — playing instrumental');return go()}
-    const c={kind:'words',lines,src:'Whisper transcription'};await cachePut(key,c);apply(c);toast('Lyrics transcribed — word timing is automatic');go()}
-  catch(e){console.warn(e);status(null);toast('Transcription failed: '+e.message,7000);go()}}
+    const c={kind:'words',lines,src:'Whisper transcription'};await cachePut(key,c);if(stale())return;apply(c);toast('Lyrics transcribed — word timing is automatic');go()}
+  catch(e){if(stale())return;console.warn(e);status(null);toast('Transcription failed: '+e.message,7000);go()}}
 function apply(c){if(c.kind==='lrc')LL.setLyrics(c.lrc);else LL.setLines(c.lines)}
 window.LLauto=f=>auto(f);window.LLprep=prepAudio;window.LLbuild=buildLines;
 $('retranscribe').onclick=()=>current?auto(current,true):toast('Drop a song first');
