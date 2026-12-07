@@ -65,6 +65,9 @@ $('rate').onchange=applyRate;$('keepPitch').onchange=applyRate;audio.onloadedmet
 function loadFile(f){if(!f)return;if(f.type.startsWith('audio/')||/\.(mp3|wav|ogg|m4a|flac|aac|opus)$/i.test(f.name)){loadAudio(URL.createObjectURL(f),f.name);window.LLauto&&window.LLauto(f)}
   else if(/\.(lrc|txt)$/i.test(f.name)||f.type.startsWith('text/'))f.text().then(t=>setLyrics(t));
   else (window.toast||console.warn)('Unsupported file: '+f.name+' — drop audio or .lrc/.txt lyrics')}
+// The file inputs are hidden inside chip labels, which are not focusable by
+// default; the labels get tabindex/role in the HTML and open the picker here.
+document.querySelectorAll('label.picker').forEach(l=>l.addEventListener('keydown',e=>{if(e.code==='Enter'||e.code==='Space'){e.preventDefault();e.stopPropagation();l.querySelector('input').click()}}));
 $('audioFile').onchange=e=>loadFile(e.target.files[0]);$('lrcFile').onchange=e=>loadFile(e.target.files[0]);
 $('demoBtn').onclick=()=>{loadAudio(window.DEMO_AUDIO,'Limelight Demo — generated beat · 0:29');setLyrics(DEMO_LRC)};
 addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('drag')});
