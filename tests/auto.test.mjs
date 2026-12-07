@@ -8,7 +8,7 @@ const src = readFileSync(new URL('../auto.js', import.meta.url), 'utf8');
 const slice = (from, to) => src.slice(src.indexOf(from), src.indexOf(to));
 const { guessMeta, buildLines } = new Function(
   slice('function guessMeta', 'async function lrclib') +
-  slice('function buildLines', 'let worker;') +
+  slice('function buildLines', 'let worker') +
   'return {guessMeta,buildLines};')();
 
 test('guessMeta prefers ID3 tags', () => {

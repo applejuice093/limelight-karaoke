@@ -34,10 +34,13 @@ function buildLines(chunks){const words=[];chunks.forEach(c=>{const w={w:c.text.
     if(prev&&w.w&&!/^\s/.test(c.text)&&/^[\w'-]/.test(w.w)){prev.w+=w.w;prev.e=w.e}else words.push(w)});const _w=words.splice(0).filter(w=>w.w&&!/^\[.*\]$|^\(.*\)$/.test(w.w));
   words.push(..._w);const lines=[];let curL=[];const push=()=>{if(curL.length)lines.push({t:curL[0].t,text:curL.map(x=>x.w).join(' '),words:curL});curL=[]};
   words.forEach((w,i)=>{const prev=curL[curL.length-1];if(prev&&(w.t-prev.e>0.9||curL.length>=9||(curL.length>=4&&/[.,!?;]$/.test(prev.w))))push();curL.push(w)});push();return lines}
-let worker;function whisper(pcm,model){return new Promise((res,rej)=>{worker=worker||new Worker('worker.js',{type:'module'});
-  worker.onmessage=({data:m})=>{if(m.type==='dl')status('Downloading speech model','One-time download, cached by your browser afterwards',m.total?Math.round(m.loaded/m.total*100):null);
+// Each request carries an id that the worker echoes back, so a result for a
+// song that was replaced mid-transcription is never handed to the next one.
+let worker,jobId=0,pending=null;function whisper(pcm,model){return new Promise((res,rej)=>{worker=worker||new Worker('worker.js',{type:'module'});
+  const id=++jobId;if(pending)pending(new Error('superseded'));pending=rej;
+  worker.onmessage=({data:m})=>{if(m.id!==id)return;if(m.type==='done'||m.type==='error')pending=null;if(m.type==='dl')status('Downloading speech model','One-time download, cached by your browser afterwards',m.total?Math.round(m.loaded/m.total*100):null);
     else if(m.type==='run')status('Listening to the song…','Whisper is transcribing in your browser — no uploads');else if(m.type==='done')res(m.chunks);else if(m.type==='error')rej(new Error(m.message))};
-  worker.postMessage({audio:pcm,model})})}
+  worker.postMessage({audio:pcm,model,id})})}
 let current=null;
 async function auto(f,force=false){current=f;const key=await fileKey(f);const meta=guessMeta(f,await id3(f));
   $('trackName').textContent=meta.artist?`${meta.artist} — ${meta.title}`:meta.title;
