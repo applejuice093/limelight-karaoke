@@ -21,7 +21,10 @@ async function id3(f){try{const b=new Uint8Array(await f.slice(0,131072).arrayBu
       // ID3v2.4 separates multiple values with NUL ("Artist A\0Artist B"); use the
       // first one rather than gluing them together into a name LRCLIB can't find.
       out[id==='TIT2'?'title':'artist']=s.split('\0').map(x=>x.trim()).find(Boolean)||''}p+=10+n}return out}catch{return{}}}
-function guessMeta(f,tags){let title=tags.title,artist=tags.artist;if(!title){const base=f.name.replace(/\.[^.]+$/,'').replace(/[_]+/g,' ').replace(/\(.*?(official|lyrics?|audio|video|hd).*?\)|\[.*?\]/gi,'').trim();
+function guessMeta(f,tags){let title=tags.title,artist=tags.artist;if(!title){const base=f.name.replace(/\.[^.]+$/,'').replace(/[_]+/g,' ').replace(/\(.*?(official|lyrics?|audio|video|hd).*?\)|\[.*?\]/gi,'').trim()
+    // Ripped albums prefix a track number ("03 - Artist - Title", "07. Title");
+    // drop it so it isn't taken as the artist. "99 Luftballons" has no separator and stays.
+    .replace(/^\d{1,3}\s*(?:[.)]\s*|\s-\s)/,'');
   const m=base.split(/\s+-\s+/);if(m.length>1){artist=artist||m[0].trim();title=m.slice(1).join(' - ').trim()}else title=base}return{title,artist}}
 async function lrclib(meta,dur){const q=new URLSearchParams({track_name:meta.title});if(meta.artist)q.set('artist_name',meta.artist);
   for(const url of ['https://lrclib.net/api/search?'+q,'https://lrclib.net/api/search?q='+encodeURIComponent((meta.artist||'')+' '+meta.title)]){

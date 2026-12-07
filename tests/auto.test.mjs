@@ -77,3 +77,9 @@ test('id3 returns nothing for files without a tag', async () => {
   const f = { slice: () => ({ arrayBuffer: async () => new Uint8Array(16).buffer }) };
   assert.deepEqual(await id3Fn(f), {});
 });
+
+test('guessMeta drops leading album track numbers', () => {
+  assert.deepEqual(guessMeta({ name: '03 - Queen - Bohemian Rhapsody.mp3' }, {}), { title: 'Bohemian Rhapsody', artist: 'Queen' });
+  assert.deepEqual(guessMeta({ name: '07. Yesterday.flac' }, {}), { title: 'Yesterday', artist: undefined });
+  assert.deepEqual(guessMeta({ name: '99 Luftballons.mp3' }, {}), { title: '99 Luftballons', artist: undefined });
+});
