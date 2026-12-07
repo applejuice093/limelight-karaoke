@@ -24,7 +24,10 @@ async function lrclib(meta,dur){const q=new URLSearchParams({track_name:meta.tit
     try{const r=await fetch(url,{signal:AbortSignal.timeout?AbortSignal.timeout(8000):undefined});if(!r.ok)continue;const list=(await r.json()).filter(x=>x.syncedLyrics&&(!dur||Math.abs(x.duration-dur)<6));
       if(list.length){list.sort((a,b)=>Math.abs(a.duration-dur)-Math.abs(b.duration-dur));return list[0]}}catch{}}return null}
 // decode -> 16k mono, vocal-focused (mid channel, band-pass 120–5000 Hz)
-async function prepAudio(f){const ab=await f.arrayBuffer();const tmp=new AudioContext();const buf=await tmp.decodeAudioData(ab);tmp.close();
+async function prepAudio(f){const ab=await f.arrayBuffer();const tmp=new AudioContext();let buf;
+  // Close the context even when decoding fails; otherwise every undecodable
+  // file leaks an AudioContext, and browsers limit how many can be open.
+  try{buf=await tmp.decodeAudioData(ab)}finally{tmp.close().catch(()=>{})}
   const sr=16000,off=new OfflineAudioContext(1,Math.ceil(buf.duration*sr),sr);const s=off.createBufferSource();s.buffer=buf;
   const hp=off.createBiquadFilter();hp.type='highpass';hp.frequency.value=120;const lp=off.createBiquadFilter();lp.type='lowpass';lp.frequency.value=5000;
   s.connect(hp);hp.connect(lp);lp.connect(off.destination);s.start();const r=await off.startRendering();
