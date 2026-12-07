@@ -43,3 +43,37 @@ test('buildLines starts a new line after a long pause', () => {
   ]);
   assert.deepEqual(lines.map((l) => l.text), ['one', 'two']);
 });
+
+// Minimal ID3v2.3 tag with the given frames, wrapped in a File-like object.
+const id3Fn = new Function(slice('async function id3', 'function guessMeta') + 'return id3;')();
+function tagFile(frames) {
+  const body = frames.flatMap(([id, bytes]) => {
+    const n = bytes.length;
+    return [...Buffer.from(id), (n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255, 0, 0, ...bytes];
+  });
+  const size = body.length;
+  const head = [0x49, 0x44, 0x33, 3, 0, 0, (size >> 21) & 127, (size >> 14) & 127, (size >> 7) & 127, size & 127];
+  const buf = new Uint8Array([...head, ...body]);
+  return { slice: (a, b) => ({ arrayBuffer: async () => buf.slice(a, b).buffer }) };
+}
+
+test('id3 reads latin1 and UTF-8 text frames', async () => {
+  const f = tagFile([['TIT2', [0, ...Buffer.from('Song')]], ['TPE1', [3, ...Buffer.from('Bänd', 'utf8')]]]);
+  assert.deepEqual(await id3Fn(f), { title: 'Song', artist: 'Bänd' });
+});
+
+test('id3 honours big-endian UTF-16 byte-order marks', async () => {
+  const be = [0xfe, 0xff, ...Buffer.from('Hi', 'utf16le').swap16()];
+  const le = [0xff, 0xfe, ...Buffer.from('Yo', 'utf16le')];
+  assert.deepEqual(await id3Fn(tagFile([['TIT2', [1, ...be]], ['TPE1', [1, ...le]]])), { title: 'Hi', artist: 'Yo' });
+});
+
+test('id3 keeps the first of several NUL-separated artists', async () => {
+  const f = tagFile([['TPE1', [0, ...Buffer.from('Alpha\0Beta')]]]);
+  assert.equal((await id3Fn(f)).artist, 'Alpha');
+});
+
+test('id3 returns nothing for files without a tag', async () => {
+  const f = { slice: () => ({ arrayBuffer: async () => new Uint8Array(16).buffer }) };
+  assert.deepEqual(await id3Fn(f), {});
+});
