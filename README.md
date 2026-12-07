@@ -43,6 +43,13 @@ The tests cover the LRC parser (sorting, repeated timestamps, `[offset:]`, `[mm:
 ## Privacy
 Audio is processed locally and never uploaded. Two network requests can happen: the song's title/artist are sent to lrclib.net for the lyrics lookup (turn off "LRCLIB" in Advanced to stop this), and the Whisper model is downloaded once from the Hugging Face CDN via jsDelivr.
 
+## Troubleshooting
+- **No lyrics and no mic on a double-clicked `index.html`.** Browsers block module workers and the mic on `file://`; run `python3 -m http.server 8000` (or `npm start`) and open http://localhost:8000.
+- **"Downloading speech model" stays at 0 %.** The Whisper model comes from jsDelivr/Hugging Face; check that those aren't blocked. Re-transcribe (Advanced) retries the download.
+- **Wrong lyrics from LRCLIB.** Rename the file to `Artist - Title.ext` or fix its ID3 tags, or turn off "Look up LRCLIB first" and use Re-transcribe.
+- **Vocals still audible.** Vocal removal only cancels centre-panned vocals; toggle "Vocal removal" to compare, and see Limitations below.
+- **Echo or howling.** Use headphones; the mic is mixed into the speakers.
+
 ## Limitations
 - The first transcription downloads the model once (~80 MB for base, ~250 MB for small), then the browser caches it. It runs on CPU (WASM), so it takes roughly 0.5–2× the song length.
 - Whisper on sung vocals over music is imperfect: expect wrong words, especially with loud mixes. LRCLIB results are preferred when they exist, and the Advanced menu lets you paste correct lyrics.
