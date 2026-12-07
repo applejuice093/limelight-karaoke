@@ -70,7 +70,8 @@ async function auto(f,force=false){current=f;const key=await fileKey(f);const me
     const c={kind:'words',lines,src:'Whisper transcription'};await cachePut(key,c);if(stale())return;apply(c);toast('Lyrics transcribed — word timing is automatic');go()}
   catch(e){if(stale())return;console.warn(e);status(null);toast('Transcription failed: '+e.message,7000);go()}}
 function apply(c){if(c.kind==='lrc')LL.setLyrics(c.lrc);else LL.setLines(c.lines)}
-window.LLauto=f=>auto(f);window.LLprep=prepAudio;window.LLbuild=buildLines;
+// LLcancel adopts f as the current song without a lookup (its lyrics were supplied).
+window.LLauto=f=>auto(f);window.LLcancel=f=>{current=f;status(null)};window.LLprep=prepAudio;window.LLbuild=buildLines;
 $('retranscribe').onclick=()=>current?auto(current,true):toast('Drop a song first');
 $('exportLrc').onclick=()=>LL.lines.some(l=>l.t!=null)?LL.exportLrc():toast('No timed lyrics');
 if(location.protocol==='file:')toast('Tip: serve over http(s) for auto-lyrics & mic — e.g. python3 -m http.server',8000);

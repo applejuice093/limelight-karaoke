@@ -62,8 +62,9 @@ $('vol').oninput=e=>audio.volume=+e.target.value;audio.volume=.9;
 const applyRate=()=>{audio.playbackRate=+$('rate').value;audio.preservesPitch=audio.mozPreservesPitch=audio.webkitPreservesPitch=$('keepPitch').checked};
 $('rate').onchange=applyRate;$('keepPitch').onchange=applyRate;audio.onloadedmetadata=applyRate;
 // loading
-function loadFile(f){if(!f)return;if(f.type.startsWith('audio/')||/\.(mp3|wav|ogg|m4a|flac|aac|opus)$/i.test(f.name)){loadAudio(URL.createObjectURL(f),f.name);window.LLauto&&window.LLauto(f)}
-  else if(/\.(lrc|txt)$/i.test(f.name)||f.type.startsWith('text/'))f.text().then(t=>setLyrics(t));
+const isLyricsFile=f=>/\.(lrc|txt)$/i.test(f.name)||f.type.startsWith('text/');
+function loadFile(f,auto=true){if(!f)return;if(f.type.startsWith('audio/')||/\.(mp3|wav|ogg|m4a|flac|aac|opus)$/i.test(f.name)){loadAudio(URL.createObjectURL(f),f.name);if(auto)window.LLauto&&window.LLauto(f);else window.LLcancel&&window.LLcancel(f)}
+  else if(isLyricsFile(f))f.text().then(t=>setLyrics(t));
   else (window.toast||console.warn)('Unsupported file: '+f.name+' — drop audio or .lrc/.txt lyrics')}
 // The file inputs are hidden inside chip labels, which are not focusable by
 // default; the labels get tabindex/role in the HTML and open the picker here.
@@ -72,7 +73,11 @@ $('audioFile').onchange=e=>loadFile(e.target.files[0]);$('lrcFile').onchange=e=>
 $('demoBtn').onclick=()=>{loadAudio(window.DEMO_AUDIO,'Limelight Demo — generated beat · 0:29');setLyrics(DEMO_LRC)};
 addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('drag')});
 addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('drag')});
-addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('drag');[...e.dataTransfer.files].forEach(loadFile)});
+// When a song and its .lrc are dropped together, use the dropped lyrics:
+// load the audio first (it clears the stage) without the automatic lookup,
+// which would otherwise replace them with LRCLIB/Whisper results.
+addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('drag');const fs=[...e.dataTransfer.files],own=fs.some(isLyricsFile);
+  fs.sort((a,b)=>isLyricsFile(a)-isLyricsFile(b)).forEach(f=>loadFile(f,!own))});
 $('lyricsBtn').onclick=()=>$('dlg').showModal();$('applyLyrics').onclick=()=>setLyrics($('lyricsText').value);
 // tap sync
 function startSync(){syncMode=true;syncIdx=0;lines.forEach(l=>l.t=null);$('syncBar').hidden=false;updSync();render()}
