@@ -129,7 +129,7 @@ addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||e.target.match
   // still means play/pause there; Enter keeps tapping while tap-sync is on.
   if((e.code==='Space'||(e.code==='Enter'&&!syncMode))&&e.target.matches('button:focus-visible,a[href]:focus-visible,summary:focus-visible,input[type=checkbox]:focus-visible'))return;
   if(e.code==='Space'){e.preventDefault();if(syncMode&&!audio.paused&&e.shiftKey)tap();else audio.paused?play():audio.pause()}
-  else if(e.code==='Enter'||e.key==='t'){e.preventDefault();tap()}
+  else if(e.code==='Enter'||e.key==='t'||e.key==='T'){e.preventDefault();tap()}
   else if(e.code==='ArrowRight'){if(audio.duration)audio.currentTime=Math.min(audio.duration,audio.currentTime+5)}else if(e.code==='ArrowLeft')audio.currentTime=Math.max(0,audio.currentTime-5);
   else if(e.key==='m')$('micBtn').click();else if(e.key==='r')$('recBtn').click()});
 requestAnimationFrame(tick);
