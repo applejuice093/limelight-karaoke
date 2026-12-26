@@ -60,6 +60,9 @@ function play(){ensureCtx();ctx.resume();audio.src&&audio.play().catch(e=>consol
 const setPlayBtn=on=>{const b=$('playBtn');b.textContent=on?'❚❚':'▶';b.setAttribute('aria-label',on?'Pause':'Play')};audio.onplay=()=>setPlayBtn(true);audio.onpause=()=>setPlayBtn(false);
 $('playBtn').onclick=()=>audio.paused?play():audio.pause();
 let seeking=false;$('seek').oninput=e=>{seeking=true;if(audio.duration)audio.currentTime=e.target.value/1000*audio.duration};$('seek').onchange=()=>seeking=false;
+// Releasing the pointer outside the slider (or a cancelled touch) may not fire change;
+// without this the progress indicator would stay frozen until the next drag.
+$('seek').addEventListener('pointerup',()=>seeking=false);$('seek').addEventListener('pointercancel',()=>seeking=false);
 $('vol').oninput=e=>audio.volume=+e.target.value;audio.volume=.9;
 const applyRate=()=>{audio.playbackRate=+$('rate').value;audio.preservesPitch=audio.mozPreservesPitch=audio.webkitPreservesPitch=$('keepPitch').checked};
 $('rate').onchange=applyRate;$('keepPitch').onchange=applyRate;audio.onloadedmetadata=applyRate;
