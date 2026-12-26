@@ -101,14 +101,14 @@ function exportLrc(){const txt=lines.filter(l=>l.t!=null).map(l=>lrcTime(l.t)+l.
 $('syncExport').onclick=exportLrc;$('syncDone').onclick=stopSync;
 // mic
 function impulse(sec){const n=ctx.sampleRate*sec,b=ctx.createBuffer(2,n,ctx.sampleRate);for(let c=0;c<2;c++){const d=b.getChannelData(c);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,3)}return b}
-$('micBtn').onclick=async()=>{ensureCtx();ctx.resume();if(micStream){micStream.getTracks().forEach(t=>t.stop());micStream=null;$('micBtn').textContent='Enable mic';$('micBtn').classList.remove('on');micGain.disconnect();analyser=null;$('meter').style.width=0;return}
+$('micBtn').onclick=async()=>{ensureCtx();ctx.resume();if(micStream){micStream.getTracks().forEach(t=>t.stop());micStream=null;$('micBtn').textContent='Enable mic';$('micBtn').classList.remove('on');$('micBtn').setAttribute('aria-pressed','false');micGain.disconnect();analyser=null;$('meter').style.width=0;return}
   try{micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:false}})}catch(e){(window.toast||console.warn)('Mic unavailable: '+e.message);return}
   const src=ctx.createMediaStreamSource(micStream);micGain=ctx.createGain();micGain.gain.value=+$('micVol').value;analyser=ctx.createAnalyser();analyser.fftSize=1024;
   src.connect(micGain);micGain.connect(analyser);micGain.connect(master);
   const conv=ctx.createConvolver();conv.buffer=impulse(2.2);revGain=ctx.createGain();revGain.gain.value=$('fxRev').checked?.45:0;micGain.connect(conv);conv.connect(revGain);revGain.connect(master);
   const dl=ctx.createDelay(1);dl.delayTime.value=.32;const fb=ctx.createGain();fb.gain.value=.35;echoGain=ctx.createGain();echoGain.gain.value=$('fxEcho').checked?.5:0;
   micGain.connect(dl);dl.connect(fb);fb.connect(dl);dl.connect(echoGain);echoGain.connect(master);
-  $('micBtn').textContent='Disable mic';$('micBtn').classList.add('on')};
+  $('micBtn').textContent='Disable mic';$('micBtn').classList.add('on');$('micBtn').setAttribute('aria-pressed','true')};
 $('micVol').oninput=e=>micGain&&(micGain.gain.value=+e.target.value);
 $('fxRev').onchange=e=>revGain&&(revGain.gain.value=e.target.checked?.45:0);$('fxEcho').onchange=e=>echoGain&&(echoGain.gain.value=e.target.checked?.5:0);
 // record
@@ -119,8 +119,8 @@ $('recBtn').onclick=()=>{ensureCtx();ctx.resume();if(recorder&&recorder.state===
   const old=$('recLink');if(old.href&&old.href.startsWith('blob:'))URL.revokeObjectURL(old.href);
   const mime=['audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/mp4'].find(m=>MediaRecorder.isTypeSupported(m))||'';
   recorder=new MediaRecorder(recDest.stream,mime?{mimeType:mime}:{});chunks=[];recorder.ondataavailable=e=>e.data.size&&chunks.push(e.data);
-  recorder.onstop=()=>{const b=new Blob(chunks,{type:recorder.mimeType});const a=$('recLink');a.href=URL.createObjectURL(b);a.download=takeName()+'.'+(b.type.includes('mp4')?'m4a':b.type.includes('ogg')?'ogg':'webm');a.hidden=false;$('recBtn').textContent='● Record';$('recBtn').classList.remove('on')};
-  recorder.start(250);$('recBtn').textContent='■ Stop';$('recBtn').classList.add('on');if(audio.paused)play()};
+  recorder.onstop=()=>{const b=new Blob(chunks,{type:recorder.mimeType});const a=$('recLink');a.href=URL.createObjectURL(b);a.download=takeName()+'.'+(b.type.includes('mp4')?'m4a':b.type.includes('ogg')?'ogg':'webm');a.hidden=false;$('recBtn').textContent='● Record';$('recBtn').classList.remove('on');$('recBtn').setAttribute('aria-pressed','false')};
+  recorder.start(250);$('recBtn').textContent='■ Stop';$('recBtn').classList.add('on');$('recBtn').setAttribute('aria-pressed','true');if(audio.paused)play()};
 // keys
 addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||e.target.matches('textarea,input[type=text],select')||$('dlg').open)return;
   // Space/Enter on a control reached with the keyboard (Tab) must activate it

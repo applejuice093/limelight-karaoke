@@ -26,13 +26,13 @@
 </main>
 <aside class="mic">
   <h3>Microphone</h3>
-  <button id="micBtn" class="chip">Enable mic</button>
+  <button id="micBtn" class="chip" aria-pressed="false">Enable mic</button>
   <p class="warn">Use headphones — speakers will feed back into the mic.</p>
-  <div class="meter"><i id="meter"></i></div>
+  <div class="meter" role="img" aria-label="Microphone input level"><i id="meter"></i></div>
   <label>Mic level<input type="range" id="micVol" min="0" max="2" step="0.01" value="1"></label>
   <label class="tog"><input type="checkbox" id="fxRev"> Reverb</label>
   <label class="tog"><input type="checkbox" id="fxEcho"> Echo</label>
-  <button id="recBtn" class="chip rec">● Record</button>
+  <button id="recBtn" class="chip rec" aria-pressed="false">● Record</button>
   <a id="recLink" class="dl" hidden>Download take</a>
 </aside>
 <footer class="deck">
