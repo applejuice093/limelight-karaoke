@@ -18,8 +18,10 @@ const DEMO_LRC=`[ti:Limelight Demo]
 [00:26.40]♪ (applause)`;
 const fmt=s=>{s=Number.isFinite(s)?Math.max(0,s):0;return Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')};
 const lrcTime=s=>{const cs=Math.round(Math.max(0,s||0)*100),m=Math.floor(cs/6000),r=((cs%6000)/100).toFixed(2).padStart(5,'0');return `[${String(m).padStart(2,'0')}:${r}]`};
-function parse(txt){const out=[];let timed=false;const om=txt.match(/^\[offset:\s*([+-]?\d+)\]/mi),off=om?+om[1]/1000:0;
-  txt.split(/\r?\n/).forEach(l=>{const tags=[...l.matchAll(/\[(\d+):(\d+)(?:[.:](\d+))?\]/g)];const text=l.replace(/\[[^\]]*\]/g,'').trim();
+function parse(txt){txt=String(txt??'').replace(/^\uFEFF/,'');const out=[];let timed=false;const om=txt.match(/^\[offset:\s*([+-]?\d+)\]/mi),off=om?+om[1]/1000:0;
+  txt.split(/\r?\n/).forEach(l=>{const tags=[...l.matchAll(/\[(\d+):(\d+)(?:[.:](\d+))?\]/g)];
+    // Enhanced LRC files add word-level <mm:ss.xx> stamps inside the line; drop them from the displayed text.
+    const text=l.replace(/\[[^\]]*\]/g,'').replace(/<\d+:\d+(?:[.:]\d+)?>/g,'').trim();
     if(tags.length){timed=true;tags.forEach(t=>out.push({t:Math.max(0,+t[1]*60+ +t[2]+(t[3]?+('0.'+t[3]):0)-off),text}))}else if(text&&!/^\[/.test(l))out.push({t:null,text})});
   if(timed)return{timed,lines:out.filter(x=>x.t!=null).sort((a,b)=>a.t-b.t)};return{timed,lines:out}}
 // Current line index and its 0-1 progress at time t. Lines left unstamped by
@@ -58,19 +60,30 @@ function play(){ensureCtx();ctx.resume();audio.src&&audio.play().catch(e=>consol
 const setPlayBtn=on=>{const b=$('playBtn');b.textContent=on?'❚❚':'▶';b.setAttribute('aria-label',on?'Pause':'Play')};audio.onplay=()=>setPlayBtn(true);audio.onpause=()=>setPlayBtn(false);
 $('playBtn').onclick=()=>audio.paused?play():audio.pause();
 let seeking=false;$('seek').oninput=e=>{seeking=true;if(audio.duration)audio.currentTime=e.target.value/1000*audio.duration};$('seek').onchange=()=>seeking=false;
+// Releasing the pointer outside the slider (or a cancelled touch) may not fire change;
+// without this the progress indicator would stay frozen until the next drag.
+$('seek').addEventListener('pointerup',()=>seeking=false);$('seek').addEventListener('pointercancel',()=>seeking=false);
 $('vol').oninput=e=>audio.volume=+e.target.value;audio.volume=.9;
 const applyRate=()=>{audio.playbackRate=+$('rate').value;audio.preservesPitch=audio.mozPreservesPitch=audio.webkitPreservesPitch=$('keepPitch').checked};
 $('rate').onchange=applyRate;$('keepPitch').onchange=applyRate;audio.onloadedmetadata=applyRate;
+// Tell the user when the browser cannot play the file instead of leaving a silent, stuck player.
+audio.onerror=()=>{if(audio.getAttribute('src'))(window.toast||console.warn)('This audio file could not be played — the format may be unsupported or the file damaged')};
 // loading
 const isLyricsFile=f=>/\.(lrc|txt)$/i.test(f.name)||f.type.startsWith('text/');
 function loadFile(f,auto=true){if(!f)return;if(f.type.startsWith('audio/')||/\.(mp3|wav|ogg|m4a|flac|aac|opus)$/i.test(f.name)){loadAudio(URL.createObjectURL(f),f.name);if(auto)window.LLauto&&window.LLauto(f);else window.LLcancel&&window.LLcancel(f)}
-  else if(isLyricsFile(f))f.text().then(t=>setLyrics(t));
+  else if(isLyricsFile(f)){window.LLholdLyrics&&window.LLholdLyrics();f.text().then(t=>setLyrics(t))}
   else (window.toast||console.warn)('Unsupported file: '+f.name+' — drop audio or .lrc/.txt lyrics')}
 // The file inputs are hidden inside chip labels, which are not focusable by
 // default; the labels get tabindex/role in the HTML and open the picker here.
 document.querySelectorAll('label.picker').forEach(l=>l.addEventListener('keydown',e=>{if(e.code==='Enter'||e.code==='Space'){e.preventDefault();e.stopPropagation();l.querySelector('input').click()}}));
-$('audioFile').onchange=e=>loadFile(e.target.files[0]);$('lrcFile').onchange=e=>loadFile(e.target.files[0]);
-$('demoBtn').onclick=()=>{loadAudio(window.DEMO_AUDIO,'Limelight Demo — generated beat · 0:29');setLyrics(DEMO_LRC)};
+// Clear the input after each pick so choosing the same file again (e.g. to reload
+// a song or retry an .lrc) still fires a change event.
+const onPick=e=>{const f=e.target.files[0];e.target.value='';loadFile(f)};
+$('audioFile').onchange=onPick;$('lrcFile').onchange=onPick;
+// The demo is not run through the auto pipeline, so tell it the demo is now the
+// current track; otherwise a lookup/transcription still running for the previous
+// song would finish later and replace the demo lyrics.
+$('demoBtn').onclick=()=>{loadAudio(window.DEMO_AUDIO,'Limelight Demo — generated beat · 0:29');setLyrics(DEMO_LRC);window.LLcancel&&window.LLcancel(null)};
 addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('drag')});
 addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('drag')});
 // When a song and its .lrc are dropped together, use the dropped lyrics:
@@ -78,7 +91,9 @@ addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.rem
 // which would otherwise replace them with LRCLIB/Whisper results.
 addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('drag');const fs=[...e.dataTransfer.files],own=fs.some(isLyricsFile);
   fs.sort((a,b)=>isLyricsFile(a)-isLyricsFile(b)).forEach(f=>loadFile(f,!own))});
-$('lyricsBtn').onclick=()=>$('dlg').showModal();$('applyLyrics').onclick=()=>setLyrics($('lyricsText').value);
+$('lyricsBtn').onclick=()=>$('dlg').showModal();
+// Pasted lyrics are the user's choice: stop a running lookup/transcription from overwriting them.
+$('applyLyrics').onclick=()=>{if($('lyricsText').value.trim())window.LLholdLyrics&&window.LLholdLyrics();setLyrics($('lyricsText').value)};
 // tap sync
 function startSync(){syncMode=true;syncIdx=0;lines.forEach(l=>l.t=null);$('syncBar').hidden=false;updSync();render()}
 function stopSync(){syncMode=false;$('syncBar').hidden=true}
@@ -88,24 +103,26 @@ function exportLrc(){const txt=lines.filter(l=>l.t!=null).map(l=>lrcTime(l.t)+l.
 $('syncExport').onclick=exportLrc;$('syncDone').onclick=stopSync;
 // mic
 function impulse(sec){const n=ctx.sampleRate*sec,b=ctx.createBuffer(2,n,ctx.sampleRate);for(let c=0;c<2;c++){const d=b.getChannelData(c);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,3)}return b}
-$('micBtn').onclick=async()=>{ensureCtx();ctx.resume();if(micStream){micStream.getTracks().forEach(t=>t.stop());micStream=null;$('micBtn').textContent='Enable mic';$('micBtn').classList.remove('on');micGain.disconnect();analyser=null;$('meter').style.width=0;return}
+$('micBtn').onclick=async()=>{ensureCtx();ctx.resume();if(micStream){micStream.getTracks().forEach(t=>t.stop());micStream=null;$('micBtn').textContent='Enable mic';$('micBtn').classList.remove('on');$('micBtn').setAttribute('aria-pressed','false');micGain.disconnect();analyser=null;$('meter').style.width=0;return}
   try{micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:false}})}catch(e){(window.toast||console.warn)('Mic unavailable: '+e.message);return}
   const src=ctx.createMediaStreamSource(micStream);micGain=ctx.createGain();micGain.gain.value=+$('micVol').value;analyser=ctx.createAnalyser();analyser.fftSize=1024;
   src.connect(micGain);micGain.connect(analyser);micGain.connect(master);
   const conv=ctx.createConvolver();conv.buffer=impulse(2.2);revGain=ctx.createGain();revGain.gain.value=$('fxRev').checked?.45:0;micGain.connect(conv);conv.connect(revGain);revGain.connect(master);
   const dl=ctx.createDelay(1);dl.delayTime.value=.32;const fb=ctx.createGain();fb.gain.value=.35;echoGain=ctx.createGain();echoGain.gain.value=$('fxEcho').checked?.5:0;
   micGain.connect(dl);dl.connect(fb);fb.connect(dl);dl.connect(echoGain);echoGain.connect(master);
-  $('micBtn').textContent='Disable mic';$('micBtn').classList.add('on')};
+  $('micBtn').textContent='Disable mic';$('micBtn').classList.add('on');$('micBtn').setAttribute('aria-pressed','true')};
 $('micVol').oninput=e=>micGain&&(micGain.gain.value=+e.target.value);
 $('fxRev').onchange=e=>revGain&&(revGain.gain.value=e.target.checked?.45:0);$('fxEcho').onchange=e=>echoGain&&(echoGain.gain.value=e.target.checked?.5:0);
 // record
+// Name the download after the track, e.g. "Queen — Bohemian Rhapsody-take.webm".
+function takeName(){const base=$('trackName').textContent.replace(/\.(mp3|wav|ogg|m4a|flac|aac|opus)$/i,'').replace(/[\\/:*?"<>|]+/g,'-').trim();return (!base||base==='No track loaded'?'karaoke':base)+'-take'}
 $('recBtn').onclick=()=>{ensureCtx();ctx.resume();if(recorder&&recorder.state==='recording'){recorder.stop();return}
   if(typeof MediaRecorder==='undefined'){(window.toast||console.warn)('Recording is not supported in this browser');return}
   const old=$('recLink');if(old.href&&old.href.startsWith('blob:'))URL.revokeObjectURL(old.href);
   const mime=['audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/mp4'].find(m=>MediaRecorder.isTypeSupported(m))||'';
   recorder=new MediaRecorder(recDest.stream,mime?{mimeType:mime}:{});chunks=[];recorder.ondataavailable=e=>e.data.size&&chunks.push(e.data);
-  recorder.onstop=()=>{const b=new Blob(chunks,{type:recorder.mimeType});const a=$('recLink');a.href=URL.createObjectURL(b);a.download='karaoke-take.'+(b.type.includes('mp4')?'m4a':b.type.includes('ogg')?'ogg':'webm');a.hidden=false;$('recBtn').textContent='● Record';$('recBtn').classList.remove('on')};
-  recorder.start(250);$('recBtn').textContent='■ Stop';$('recBtn').classList.add('on');if(audio.paused)play()};
+  recorder.onstop=()=>{const b=new Blob(chunks,{type:recorder.mimeType});const a=$('recLink');a.href=URL.createObjectURL(b);a.download=takeName()+'.'+(b.type.includes('mp4')?'m4a':b.type.includes('ogg')?'ogg':'webm');a.hidden=false;$('recBtn').textContent='● Record';$('recBtn').classList.remove('on');$('recBtn').setAttribute('aria-pressed','false')};
+  recorder.start(250);$('recBtn').textContent='■ Stop';$('recBtn').classList.add('on');$('recBtn').setAttribute('aria-pressed','true');if(audio.paused)play()};
 // keys
 addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||e.target.matches('textarea,input[type=text],select')||$('dlg').open)return;
   // Space/Enter on a control reached with the keyboard (Tab) must activate it
@@ -114,7 +131,7 @@ addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||e.target.match
   // still means play/pause there; Enter keeps tapping while tap-sync is on.
   if((e.code==='Space'||(e.code==='Enter'&&!syncMode))&&e.target.matches('button:focus-visible,a[href]:focus-visible,summary:focus-visible,input[type=checkbox]:focus-visible'))return;
   if(e.code==='Space'){e.preventDefault();if(syncMode&&!audio.paused&&e.shiftKey)tap();else audio.paused?play():audio.pause()}
-  else if(e.code==='Enter'||e.key==='t'){e.preventDefault();tap()}
+  else if(e.code==='Enter'||e.key==='t'||e.key==='T'){e.preventDefault();tap()}
   else if(e.code==='ArrowRight'){if(audio.duration)audio.currentTime=Math.min(audio.duration,audio.currentTime+5)}else if(e.code==='ArrowLeft')audio.currentTime=Math.max(0,audio.currentTime-5);
   else if(e.key==='m')$('micBtn').click();else if(e.key==='r')$('recBtn').click()});
 requestAnimationFrame(tick);

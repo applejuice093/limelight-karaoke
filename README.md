@@ -33,11 +33,11 @@ npm test                         # Node 18+, no install needed
 # or: node --test tests/*.test.mjs
 ```
 `npm test` runs `node --test`, which finds `tests/*.test.mjs` on its own, so it also works from Windows `cmd`/PowerShell.
-The tests cover the LRC parser (sorting, repeated timestamps, `[offset:]`, `[mm:ss:xx]` stamps, plain-text tap-sync), the time formatters, filename/ID3 metadata guessing (including UTF-16 and multi-artist tags), current-line tracking after a partial tap-sync and how Whisper words are grouped into lines.
+The tests cover the LRC parser (sorting, repeated timestamps, `[offset:]`, `[mm:ss:xx]` stamps, plain-text tap-sync), the time formatters, filename/ID3 metadata guessing (including UTF-16 and multi-artist tags), current-line tracking after a partial tap-sync and how Whisper words are grouped into lines. They also check that a UTF-8 BOM and enhanced-LRC word stamps are handled, and that a missing artist tag is filled in from an `Artist - Title` filename.
 
 ## Supported files
 - **Audio:** mp3, wav, ogg, m4a, flac, aac, opus (anything the browser can decode)
-- **Lyrics:** `.lrc` (timed as `[mm:ss.xx]` or `[mm:ss:xx]`, `[offset:]` honoured) or `.txt` (plain lines open tap-sync)
+- **Lyrics:** `.lrc` (timed as `[mm:ss.xx]` or `[mm:ss:xx]`, `[offset:]` honoured, a leading UTF-8 BOM ignored) or `.txt` (plain lines open tap-sync). Enhanced LRC word stamps (`<mm:ss.xx>` inside a line) are removed from the displayed text; lines are still highlighted as a whole.
 - Other files are ignored with a notice.
 
 ## Privacy
@@ -47,6 +47,7 @@ Audio is processed locally and never uploaded. Two network requests can happen: 
 - **No lyrics and no mic on a double-clicked `index.html`.** Browsers block module workers and the mic on `file://`; run `python3 -m http.server 8000` (or `npm start`) and open http://localhost:8000.
 - **"Downloading speech model" stays at 0 %.** The Whisper model comes from jsDelivr/Hugging Face; check that those aren't blocked. Re-transcribe (Advanced) retries the download.
 - **Wrong lyrics from LRCLIB.** Rename the file to `Artist - Title.ext` or fix its ID3 tags, or turn off "Look up LRCLIB first" and use Re-transcribe.
+- **Lyrics you loaded or pasted were replaced.** Loading an `.lrc`, pasting lyrics or starting the demo now stops a lookup/transcription that is still running for that song from overwriting them. If lyrics still look wrong, an earlier result may have been cached; use Re-transcribe or load the `.lrc` again.
 - **Vocals still audible.** Vocal removal only cancels centre-panned vocals; toggle "Vocal removal" to compare, and see Limitations below.
 - **Echo or howling.** Use headphones; the mic is mixed into the speakers.
 

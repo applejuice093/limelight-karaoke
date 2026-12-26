@@ -21,11 +21,14 @@ async function id3(f){try{const b=new Uint8Array(await f.slice(0,131072).arrayBu
       // ID3v2.4 separates multiple values with NUL ("Artist A\0Artist B"); use the
       // first one rather than gluing them together into a name LRCLIB can't find.
       out[id==='TIT2'?'title':'artist']=s.split('\0').map(x=>x.trim()).find(Boolean)||''}p+=10+n}return out}catch{return{}}}
-function guessMeta(f,tags){let title=tags.title,artist=tags.artist;if(!title){const base=f.name.replace(/\.[^.]+$/,'').replace(/[_]+/g,' ').replace(/\(.*?(official|lyrics?|audio|video|hd).*?\)|\[.*?\]/gi,'').trim()
+function guessMeta(f,tags){let title=tags.title,artist=tags.artist;
+  // Also look at the filename when only the artist tag is missing, so "Artist - Title.mp3"
+  // with a title-only ID3 tag still gives LRCLIB an artist to search with.
+  if(!title||!artist){const base=f.name.replace(/\.[^.]+$/,'').replace(/[_]+/g,' ').replace(/\(.*?(official|lyrics?|audio|video|hd).*?\)|\[.*?\]/gi,'').trim()
     // Ripped albums prefix a track number ("03 - Artist - Title", "07. Title");
     // drop it so it isn't taken as the artist. "99 Luftballons" has no separator and stays.
     .replace(/^\d{1,3}\s*(?:[.)]\s*|\s-\s)/,'');
-  const m=base.split(/\s+-\s+/);if(m.length>1){artist=artist||m[0].trim();title=m.slice(1).join(' - ').trim()}else title=base}return{title,artist}}
+  const m=base.split(/\s+-\s+/);if(m.length>1){artist=artist||m[0].trim();title=title||m.slice(1).join(' - ').trim()}else title=title||base}return{title,artist}}
 async function lrclib(meta,dur){const q=new URLSearchParams({track_name:meta.title});if(meta.artist)q.set('artist_name',meta.artist);
   for(const url of ['https://lrclib.net/api/search?'+q,'https://lrclib.net/api/search?q='+encodeURIComponent((meta.artist||'')+' '+meta.title)]){
     try{const r=await fetch(url,{signal:AbortSignal.timeout?AbortSignal.timeout(8000):undefined});if(!r.ok)continue;const list=(await r.json()).filter(x=>x.syncedLyrics&&(!dur||Math.abs(x.duration-dur)<6));
@@ -52,10 +55,13 @@ let worker,jobId=0,pending=null;function whisper(pcm,model){return new Promise((
     else if(m.type==='run')status('Listening to the song…','Whisper is transcribing in your browser — no uploads');else if(m.type==='done')res(m.chunks);else if(m.type==='error')rej(new Error(m.message))};
   worker.postMessage({audio:pcm,model,id})})}
 let current=null;
-async function auto(f,force=false){current=f;const key=await fileKey(f);const meta=guessMeta(f,await id3(f));
+// Set when the user supplies lyrics (file or paste) while a lookup/transcription
+// for the same song is still running; that run then leaves the stage alone.
+let held=null;
+async function auto(f,force=false){current=f;held=null;const key=await fileKey(f);const meta=guessMeta(f,await id3(f));
   // Another song may be dropped while this one is still being processed; from
   // then on this run must not touch the stage (lyrics, title, status, toasts).
-  const stale=()=>current!==f;if(stale())return;
+  const stale=()=>current!==f||held===f;if(stale())return;
   $('trackName').textContent=meta.artist?`${meta.artist} — ${meta.title}`:meta.title;
   const go=()=>{status(null);LL.play();setTimeout(()=>LL.enableMic(),600)};
   if(!force){const c=await cacheGet(key);if(stale())return;if(c){apply(c);toast('Loaded lyrics from cache');return go()}}
@@ -71,7 +77,8 @@ async function auto(f,force=false){current=f;const key=await fileKey(f);const me
   catch(e){if(stale())return;console.warn(e);status(null);toast('Transcription failed: '+e.message,7000);go()}}
 function apply(c){if(c.kind==='lrc')LL.setLyrics(c.lrc);else LL.setLines(c.lines)}
 // LLcancel adopts f as the current song without a lookup (its lyrics were supplied).
-window.LLauto=f=>auto(f);window.LLcancel=f=>{current=f;status(null)};window.LLprep=prepAudio;window.LLbuild=buildLines;
+window.LLauto=f=>auto(f);window.LLcancel=f=>{current=f;status(null)};
+window.LLholdLyrics=()=>{held=current;status(null)};window.LLprep=prepAudio;window.LLbuild=buildLines;
 $('retranscribe').onclick=()=>current?auto(current,true):toast('Drop a song first');
 $('exportLrc').onclick=()=>LL.lines.some(l=>l.t!=null)?LL.exportLrc():toast('No timed lyrics');
 if(location.protocol==='file:')toast('Tip: serve over http(s) for auto-lyrics & mic — e.g. python3 -m http.server',8000);
