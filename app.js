@@ -66,6 +66,8 @@ $('seek').addEventListener('pointerup',()=>seeking=false);$('seek').addEventList
 $('vol').oninput=e=>audio.volume=+e.target.value;audio.volume=.9;
 const applyRate=()=>{audio.playbackRate=+$('rate').value;audio.preservesPitch=audio.mozPreservesPitch=audio.webkitPreservesPitch=$('keepPitch').checked};
 $('rate').onchange=applyRate;$('keepPitch').onchange=applyRate;audio.onloadedmetadata=applyRate;
+// Tell the user when the browser cannot play the file instead of leaving a silent, stuck player.
+audio.onerror=()=>{if(audio.getAttribute('src'))(window.toast||console.warn)('This audio file could not be played — the format may be unsupported or the file damaged')};
 // loading
 const isLyricsFile=f=>/\.(lrc|txt)$/i.test(f.name)||f.type.startsWith('text/');
 function loadFile(f,auto=true){if(!f)return;if(f.type.startsWith('audio/')||/\.(mp3|wav|ogg|m4a|flac|aac|opus)$/i.test(f.name)){loadAudio(URL.createObjectURL(f),f.name);if(auto)window.LLauto&&window.LLauto(f);else window.LLcancel&&window.LLcancel(f)}
