@@ -83,3 +83,11 @@ test('guessMeta drops leading album track numbers', () => {
   assert.deepEqual(guessMeta({ name: '07. Yesterday.flac' }, {}), { title: 'Yesterday', artist: undefined });
   assert.deepEqual(guessMeta({ name: '99 Luftballons.mp3' }, {}), { title: '99 Luftballons', artist: undefined });
 });
+
+test('guessMeta fills a missing artist from an "Artist - Title" filename when only the title tag exists', () => {
+  assert.deepEqual(guessMeta({ name: 'Queen - Bohemian Rhapsody.mp3' }, { title: 'Bohemian Rhapsody' }), { title: 'Bohemian Rhapsody', artist: 'Queen' });
+  // A title tag still wins over the filename title
+  assert.deepEqual(guessMeta({ name: 'Queen - Bohemian Rhapsody.mp3' }, { title: 'Bohemian Rhapsody - Remastered' }), { title: 'Bohemian Rhapsody - Remastered', artist: 'Queen' });
+  // No separator: nothing to take the artist from
+  assert.deepEqual(guessMeta({ name: 'demo.wav' }, { title: 'Demo Song' }), { title: 'Demo Song', artist: undefined });
+});
