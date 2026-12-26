@@ -70,3 +70,20 @@ test('lineAt ignores lines left unstamped by an unfinished tap-sync', () => {
 test('lineAt returns -1 before the first stamp', () => {
   assert.deepEqual(lineAt([{ t: 5 }], 1, 10), [-1, 0]);
 });
+
+test('strips a leading UTF-8 BOM so the first stamp and [offset:] are honoured', () => {
+  const p = parse('\uFEFF[offset:+500]\n[00:02.00]first');
+  assert.deepEqual(p.lines, [{ t: 1.5, text: 'first' }]);
+});
+
+test('drops enhanced-LRC word timestamps from the displayed text', () => {
+  const p = parse('[00:01.00]<00:01.00>Hello <00:01.40>world<00:01.90>');
+  assert.equal(p.lines[0].text, 'Hello world');
+  const plain = parse('<00:01.00>not a stamp? <b>kept</b>');
+  assert.equal(plain.lines[0].text, 'not a stamp? <b>kept</b>');
+});
+
+test('parse tolerates empty or missing input', () => {
+  assert.deepEqual(parse(''), { timed: false, lines: [] });
+  assert.deepEqual(parse(undefined), { timed: false, lines: [] });
+});
