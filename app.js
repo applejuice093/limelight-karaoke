@@ -71,7 +71,10 @@ function loadFile(f,auto=true){if(!f)return;if(f.type.startsWith('audio/')||/\.(
 // The file inputs are hidden inside chip labels, which are not focusable by
 // default; the labels get tabindex/role in the HTML and open the picker here.
 document.querySelectorAll('label.picker').forEach(l=>l.addEventListener('keydown',e=>{if(e.code==='Enter'||e.code==='Space'){e.preventDefault();e.stopPropagation();l.querySelector('input').click()}}));
-$('audioFile').onchange=e=>loadFile(e.target.files[0]);$('lrcFile').onchange=e=>loadFile(e.target.files[0]);
+// Clear the input after each pick so choosing the same file again (e.g. to reload
+// a song or retry an .lrc) still fires a change event.
+const onPick=e=>{const f=e.target.files[0];e.target.value='';loadFile(f)};
+$('audioFile').onchange=onPick;$('lrcFile').onchange=onPick;
 // The demo is not run through the auto pipeline, so tell it the demo is now the
 // current track; otherwise a lookup/transcription still running for the previous
 // song would finish later and replace the demo lyrics.
