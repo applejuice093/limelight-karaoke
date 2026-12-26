@@ -52,10 +52,13 @@ let worker,jobId=0,pending=null;function whisper(pcm,model){return new Promise((
     else if(m.type==='run')status('Listening to the song…','Whisper is transcribing in your browser — no uploads');else if(m.type==='done')res(m.chunks);else if(m.type==='error')rej(new Error(m.message))};
   worker.postMessage({audio:pcm,model,id})})}
 let current=null;
-async function auto(f,force=false){current=f;const key=await fileKey(f);const meta=guessMeta(f,await id3(f));
+// Set when the user supplies lyrics (file or paste) while a lookup/transcription
+// for the same song is still running; that run then leaves the stage alone.
+let held=null;
+async function auto(f,force=false){current=f;held=null;const key=await fileKey(f);const meta=guessMeta(f,await id3(f));
   // Another song may be dropped while this one is still being processed; from
   // then on this run must not touch the stage (lyrics, title, status, toasts).
-  const stale=()=>current!==f;if(stale())return;
+  const stale=()=>current!==f||held===f;if(stale())return;
   $('trackName').textContent=meta.artist?`${meta.artist} — ${meta.title}`:meta.title;
   const go=()=>{status(null);LL.play();setTimeout(()=>LL.enableMic(),600)};
   if(!force){const c=await cacheGet(key);if(stale())return;if(c){apply(c);toast('Loaded lyrics from cache');return go()}}
@@ -71,7 +74,8 @@ async function auto(f,force=false){current=f;const key=await fileKey(f);const me
   catch(e){if(stale())return;console.warn(e);status(null);toast('Transcription failed: '+e.message,7000);go()}}
 function apply(c){if(c.kind==='lrc')LL.setLyrics(c.lrc);else LL.setLines(c.lines)}
 // LLcancel adopts f as the current song without a lookup (its lyrics were supplied).
-window.LLauto=f=>auto(f);window.LLcancel=f=>{current=f;status(null)};window.LLprep=prepAudio;window.LLbuild=buildLines;
+window.LLauto=f=>auto(f);window.LLcancel=f=>{current=f;status(null)};
+window.LLholdLyrics=()=>{held=current;status(null)};window.LLprep=prepAudio;window.LLbuild=buildLines;
 $('retranscribe').onclick=()=>current?auto(current,true):toast('Drop a song first');
 $('exportLrc').onclick=()=>LL.lines.some(l=>l.t!=null)?LL.exportLrc():toast('No timed lyrics');
 if(location.protocol==='file:')toast('Tip: serve over http(s) for auto-lyrics & mic — e.g. python3 -m http.server',8000);

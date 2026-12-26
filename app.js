@@ -66,13 +66,16 @@ $('rate').onchange=applyRate;$('keepPitch').onchange=applyRate;audio.onloadedmet
 // loading
 const isLyricsFile=f=>/\.(lrc|txt)$/i.test(f.name)||f.type.startsWith('text/');
 function loadFile(f,auto=true){if(!f)return;if(f.type.startsWith('audio/')||/\.(mp3|wav|ogg|m4a|flac|aac|opus)$/i.test(f.name)){loadAudio(URL.createObjectURL(f),f.name);if(auto)window.LLauto&&window.LLauto(f);else window.LLcancel&&window.LLcancel(f)}
-  else if(isLyricsFile(f))f.text().then(t=>setLyrics(t));
+  else if(isLyricsFile(f)){window.LLholdLyrics&&window.LLholdLyrics();f.text().then(t=>setLyrics(t))}
   else (window.toast||console.warn)('Unsupported file: '+f.name+' — drop audio or .lrc/.txt lyrics')}
 // The file inputs are hidden inside chip labels, which are not focusable by
 // default; the labels get tabindex/role in the HTML and open the picker here.
 document.querySelectorAll('label.picker').forEach(l=>l.addEventListener('keydown',e=>{if(e.code==='Enter'||e.code==='Space'){e.preventDefault();e.stopPropagation();l.querySelector('input').click()}}));
 $('audioFile').onchange=e=>loadFile(e.target.files[0]);$('lrcFile').onchange=e=>loadFile(e.target.files[0]);
-$('demoBtn').onclick=()=>{loadAudio(window.DEMO_AUDIO,'Limelight Demo — generated beat · 0:29');setLyrics(DEMO_LRC)};
+// The demo is not run through the auto pipeline, so tell it the demo is now the
+// current track; otherwise a lookup/transcription still running for the previous
+// song would finish later and replace the demo lyrics.
+$('demoBtn').onclick=()=>{loadAudio(window.DEMO_AUDIO,'Limelight Demo — generated beat · 0:29');setLyrics(DEMO_LRC);window.LLcancel&&window.LLcancel(null)};
 addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('drag')});
 addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('drag')});
 // When a song and its .lrc are dropped together, use the dropped lyrics:
@@ -80,7 +83,9 @@ addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.rem
 // which would otherwise replace them with LRCLIB/Whisper results.
 addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('drag');const fs=[...e.dataTransfer.files],own=fs.some(isLyricsFile);
   fs.sort((a,b)=>isLyricsFile(a)-isLyricsFile(b)).forEach(f=>loadFile(f,!own))});
-$('lyricsBtn').onclick=()=>$('dlg').showModal();$('applyLyrics').onclick=()=>setLyrics($('lyricsText').value);
+$('lyricsBtn').onclick=()=>$('dlg').showModal();
+// Pasted lyrics are the user's choice: stop a running lookup/transcription from overwriting them.
+$('applyLyrics').onclick=()=>{if($('lyricsText').value.trim())window.LLholdLyrics&&window.LLholdLyrics();setLyrics($('lyricsText').value)};
 // tap sync
 function startSync(){syncMode=true;syncIdx=0;lines.forEach(l=>l.t=null);$('syncBar').hidden=false;updSync();render()}
 function stopSync(){syncMode=false;$('syncBar').hidden=true}
